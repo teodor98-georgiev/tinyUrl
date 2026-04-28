@@ -1,37 +1,44 @@
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class URLShortner {
     private static final String BASE62 =
             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final String BASE_URL = "https://tiny.ly/";
 
-    private final Map<String, String> shortToLong = new HashMap<>();
-    private final Map<String, String> longToShort = new HashMap<>();
-    private int counter = 1;
+    private final Map<String, String> shortToLong = new ConcurrentHashMap<>();
+    private final Map<String, String> longToShort = new ConcurrentHashMap<>();
+    private final AtomicLong counter = new AtomicLong(1);
 
-    // Shorten a long URL
     public String shorten(String longUrl) {
-        if (longToShort.containsKey(longUrl)) {
-            return BASE_URL + longToShort.get(longUrl);
+        if (longUrl == null || longUrl.isBlank()) {
+            throw new IllegalArgumentException("URL must not be empty");
         }
-        String code = encode(counter++);
+        String existing = longToShort.get(longUrl);
+        if (existing != null) {
+            return toFullUrl(existing);
+        }
+        String code = encode(counter.getAndIncrement());
         shortToLong.put(code, longUrl);
         longToShort.put(longUrl, code);
-        return BASE_URL + code;
+        return toFullUrl(code);
     }
 
-    // Resolve a short URL back to the original
     public String resolve(String shortUrl) {
         String code = shortUrl.replace(BASE_URL, "");
         return shortToLong.getOrDefault(code, "URL not found");
     }
 
-    // Base62 encoding of a number
-    private String encode(int num) {
+    private String toFullUrl(String code) {
+        return BASE_URL + code;
+    }
+
+    private String encode(long num) {
+        if (num == 0) return String.valueOf(BASE62.charAt(0));
         StringBuilder sb = new StringBuilder();
         while (num > 0) {
-            sb.append(BASE62.charAt(num % 62));
+            sb.append(BASE62.charAt((int) (num % 62)));
             num /= 62;
         }
         return sb.reverse().toString();
